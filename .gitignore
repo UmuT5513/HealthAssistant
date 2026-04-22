@@ -2,3 +2,4 @@
 .vscode
 __pycache__
 .venv
+sample-bulk-fhir-datasets-100-patients

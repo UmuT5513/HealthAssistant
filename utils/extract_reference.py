@@ -3,7 +3,7 @@ extract_reference.py
 ====================
 Ingests a single FHIR resource into the Graphiti knowledge graph.
 
-Graphiti uses OpenAI (gpt-4o-mini by default) to automatically:
+Graphiti uses Google Gemini (gemini-2.0-flash) to automatically:
   - Extract named entities from the FHIR JSON
   - Infer semantic relationships between them
   - Store everything as a temporal knowledge graph in Neo4j
@@ -25,7 +25,7 @@ async def auto_ingest_to_graphiti(resource: dict) -> None:
     """
     Ingest a single FHIR resource dict into Graphiti.
 
-    Graphiti's add_episode sends the JSON to OpenAI which extracts entities
+    Graphiti's add_episode sends the JSON to Gemini which extracts entities
     (Patient, Condition, Practitioner…) and relationships (HAS_CONDITION,
     PRESCRIBED_BY, PERFORMED_AT…) automatically, storing them in Neo4j.
 

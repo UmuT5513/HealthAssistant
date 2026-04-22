@@ -1,0 +1,14 @@
+# Python 3.13.2
+# Graphic Card: NVIDIA GeForce GTX 1650
+# Embedding Models used are BAAI/bge-large-en-v1.5(default) and neuml/pubmedbert-base-embeddings(developed for healthcare)
+
+
+# if you want to use cuda, the cuda version is 12.4. You can check it with `nvcc --version`
+# in order to download cuda, use `pip install torch --index-url https://download.pytorch.org/whl/cu124
+
+# FHIR JSON
+#    ↓ (Google Gemini gemini-2.5-flash  — entity + relationship extraction)
+# Extracted entities + relationships (e.g. "Patient Clelia416", "HAS_CONDITION", "Type 2 Diabetes")
+#    ↓ (HuggingFace pubmedbert — local, free, no API)
+# Vector embeddings → stored in Neo4j vector index
+

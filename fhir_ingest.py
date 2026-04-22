@@ -3,20 +3,23 @@ fhir_ingest.py
 ==============
 Entry point for ingesting the Synthea FHIR bulk dataset into Graphiti.
 
-Graphiti uses OpenAI (gpt-4o-mini by default) for every episode to:
-  - Extract named entities (Patient, Condition, Practitioner, Medication…)
-  - Infer relationships between them (HAS_CONDITION, PRESCRIBED_BY, etc.)
-  - Build a temporal knowledge graph in Neo4j
+Provider flags
+--------------
+  --llm-provider        openai (default) | gemini
+  --embedding-provider  openai (default) | huggingface
 
 Usage examples
 --------------
 # Full test with 5 patients only (recommended first run)
 python fhir_ingest.py --resource-type Patient --limit 5
 
+# Use Gemini for extraction + local HuggingFace embedder
+python fhir_ingest.py --llm-provider gemini --embedding-provider huggingface --resource-type Patient --limit 5
+
 # Ingest all Conditions
 python fhir_ingest.py --resource-type Condition
 
-# Ingest everything (expensive — many OpenAI calls)
+# Ingest everything
 python fhir_ingest.py
 
 # Ingest Encounters with custom batch size and delay
@@ -24,7 +27,9 @@ python fhir_ingest.py --resource-type Encounter --batch-size 5 --delay 2.0
 
 Environment
 -----------
-Requires NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, OPENAI_API_KEY in .env
+Requires NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD in .env.
+OPENAI_API_KEY required when using openai provider (LLM or embedding).
+GEMINI_API_KEY required when LLM_PROVIDER=gemini.
 """
 
 from __future__ import annotations
@@ -39,10 +44,24 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from utils.graphiti_client import graphiti_client, init_graphiti
-from utils.extract_reference import auto_ingest_to_graphiti
-
 load_dotenv()
+
+# ---------------------------------------------------------------------------
+# Provider flags must be parsed and injected into env BEFORE importing the
+# graphiti_client module, because it reads the env vars at import time.
+# ---------------------------------------------------------------------------
+_pre_parser = argparse.ArgumentParser(add_help=False)
+_pre_parser.add_argument("--llm-provider", default=None)
+_pre_parser.add_argument("--embedding-provider", default=None)
+_pre_args, _ = _pre_parser.parse_known_args()
+
+if _pre_args.llm_provider:
+    os.environ["LLM_PROVIDER"] = _pre_args.llm_provider
+if _pre_args.embedding_provider:
+    os.environ["EMBEDDING_PROVIDER"] = _pre_args.embedding_provider
+
+from utils.graphiti_client import graphiti_client, init_graphiti  # noqa: E402
+from utils.extract_reference import auto_ingest_to_graphiti  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Logging — console + file
@@ -89,7 +108,7 @@ INGESTION_ORDER: list[str] = [
 ]
 
 DEFAULT_BATCH_SIZE = 10   # episodes per async batch
-DEFAULT_DELAY = 1.0       # seconds between batches (rate-limit buffer)
+DEFAULT_DELAY = 10.0       # seconds between batches (rate-limit buffer)
 
 
 # ---------------------------------------------------------------------------
@@ -197,7 +216,7 @@ async def _flush_batch(batch: list[dict], resource_type: str) -> tuple[int, int]
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Ingest a Synthea FHIR bulk dataset into Graphiti (Neo4j + OpenAI).",
+        description="Ingest a Synthea FHIR bulk dataset into Graphiti.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
@@ -234,6 +253,20 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Skip build_indices_and_constraints() (if already done in a previous run).",
     )
+    parser.add_argument(
+        "--llm-provider",
+        metavar="PROVIDER",
+        default=os.environ.get("LLM_PROVIDER", "openai"),
+        choices=["openai", "gemini"],
+        help="LLM backend for entity/relationship extraction (default: openai).",
+    )
+    parser.add_argument(
+        "--embedding-provider",
+        metavar="PROVIDER",
+        default=os.environ.get("EMBEDDING_PROVIDER", "openai"),
+        choices=["openai", "huggingface"],
+        help="Embedding backend (default: openai). 'huggingface' runs locally, no API key needed.",
+    )
     return parser.parse_args()
 
 
@@ -246,7 +279,9 @@ async def main() -> None:
 
     logger.info("=" * 60)
     logger.info("FHIR → Graphiti ingestion starting")
-    logger.info("Neo4j URI : %s", os.environ.get("NEO4J_URI"))
+    logger.info("Neo4j URI         : %s", os.environ.get("NEO4J_URI"))
+    logger.info("LLM provider      : %s", args.llm_provider)
+    logger.info("Embedding provider: %s", args.embedding_provider)
     logger.info("Batch size: %d | Delay: %.1fs | Limit: %s",
                 args.batch_size, args.delay, args.limit or "none")
     logger.info("=" * 60)
